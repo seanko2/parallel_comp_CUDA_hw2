@@ -58,25 +58,11 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
           As[ty * TILEDIM_K + tx] = A[I*N + kk*TILEDIM_K + tx]; 
       }
       
-      else{ //necessary padding for remainder tile smaller than TILE_DIMN X TILE DIMK
-          As[ty * TILEDIM_K + tx] = 0;
-      }
-      
       if (J < N && kk * TILEDIM_K + ty < N){
       //printf("I: %d, J: %d \n", I, J); 
                   Bs[ty * TILEDIM_N + tx] = B[(kk*TILEDIM_K + ty)*N + J]; 
               }
       __syncthreads();
-      if (threadIdx.x == 0 && threadIdx.y == 0 && blockIdx.x == 0 && blockIdx.y == 0) {
-        printf("=== Tile kk=%d ===\n", kk);
-        printf("As contents (TILEDIM_M=%d x TILEDIM_K=%d):\n", TILEDIM_M, TILEDIM_K);
-        for (int row = 0; row < TILEDIM_M; row++) {
-            for (int col = 0; col < TILEDIM_K; col++) {
-                printf("%f ", As[row * TILEDIM_K + col]);
-            }
-            printf("\n");
-        }
-      }
       int tileSize = min(TILEDIM_K, N - (kk * TILEDIM_K));
     
       for (int k=0; k< tileSize; k++){ 
@@ -100,15 +86,16 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
     } 
     
     ***PRINT TILE***
-        if (threadIdx.x == 0 && threadIdx.y == 0 && blockIdx.x == 0 && blockIdx.y == 0) {
+       if (threadIdx.x == 0 && threadIdx.y == 0 && blockIdx.x == 0 && blockIdx.y == 0) {
         printf("=== Tile kk=%d ===\n", kk);
         printf("As contents (TILEDIM_M=%d x TILEDIM_K=%d):\n", TILEDIM_M, TILEDIM_K);
         for (int row = 0; row < TILEDIM_M; row++) {
-            for (int col = 0; col < tileSize; col++) {
+            for (int col = 0; col < TILEDIM_K; col++) {
                 printf("%f ", As[row * TILEDIM_K + col]);
             }
             printf("\n");
         }
+      }
         printf("\n");
         if (threadIdx.x == 0 && threadIdx.y == 0 && blockIdx.x == 0 && blockIdx.y == 0) {
         printf("=== Tile kk=%d ===\n", kk);

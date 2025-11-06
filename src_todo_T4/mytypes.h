@@ -3,13 +3,13 @@
 
 // tilescale (# of points computed by each thread)
 #ifndef TILESCALE_M
-#define TILESCALE_M 8 // Enter your own values
+#define TILESCALE_M 4 // Enter your own values
 #endif
 #ifndef TILESCALE_N
-#define TILESCALE_N 8 // Enter your own values
+#define TILESCALE_N 4 // Enter your own values
 #endif
 #ifndef TILESCALE_K
-#define TILESCALE_K 2 // Enter your own values
+#define TILESCALE_K 1 // Enter your own values
 #endif
 
 #define TILEDIM_M 128// Enter your own values

@@ -64,7 +64,7 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
         for(int k = 0; k < TILESCALE_K; k ++){
           int A_glob_row = I + m;
           int A_glob_col = kk * TILEDIM_K + tx * TILESCALE_K + k;
-          int As_shared_loc = (ty * TILESCALE_M + m) *TILEDIM_K + (tx * TILESCALE_K + k); 
+          int As_shared_loc = (ty * TILESCALE_M + m) * TILEDIM_K + (tx * TILESCALE_K + k); 
           
           if(A_glob_row < N && A_glob_col < N ){
               

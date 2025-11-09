@@ -61,27 +61,27 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
       //**LOADING**
       //Load A tile into shared memory
       for (int m = 0; m < TILESCALE_M; m++ ){
+        int A_glob_row = I + m;
+        //int partialAs_shared_loc = (ty * TILESCALE_M + m) * TILEDIM_K;
+        int As_shared_loc_partial = (ty * TILESCALE_M + m) * TILEDIM_K; 
         for(int k = 0; k < TILESCALE_K; k ++){
-          int A_glob_row = I + m;
           int A_glob_col = kk * TILEDIM_K + tx * TILESCALE_K + k;
-          int As_shared_loc = (ty * TILESCALE_M + m) * TILEDIM_K + (tx * TILESCALE_K + k); 
+          int As_shared_loc = As_shared_loc_partial + (tx * TILESCALE_K + k); 
           
           if(A_glob_row < N && A_glob_col < N ){
-              
               As[As_shared_loc] = A[A_glob_row * N + A_glob_col];
           }  
-          
         }
       }
       // Load B tile into shared memory
       for (int k = 0; k < TILESCALE_K; k++){
+          int B_glob_row = kk * TILEDIM_K + ty * TILESCALE_K + k;  // row in B (K dimension)
+          int Bs_shared_loc_partial = (ty * TILESCALE_K + k) * TILEDIM_N;
           for (int n = 0; n < TILESCALE_N; n++){
-            int B_glob_row = kk * TILEDIM_K + ty * TILESCALE_K + k;  // row in B (K dimension)
             int B_glob_col = J + n;  // col in global B 
-            int Bs_shared_loc = (ty * TILESCALE_K + k) * TILEDIM_N + (tx * TILESCALE_N + n);
+            int Bs_shared_loc = Bs_shared_loc_partial + (tx * TILESCALE_N + n);
             
             if(B_glob_row < N && B_glob_col < N){
-            
                 Bs[Bs_shared_loc] = B[B_glob_row * N + B_glob_col];
             }
           }
@@ -115,8 +115,8 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
 
 //Store back into global memory
     for (int m = 0; m < TILESCALE_M; m ++){
+      int row = I + m;
       for (int n = 0; n < TILESCALE_N; n ++){
-        int row = I + m;
         int col = J + n;
         if(row < N && col < N){
           C[row * N + col] = C_sub[m * TILESCALE_N + n];

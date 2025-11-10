@@ -43,48 +43,103 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
     int by = blockIdx.y; //row tile we want to compute for result matrix
     int bx = blockIdx.x; //col tile we want to compute for result matrix
     
-                //blockDim.y if one block does 1 tile
-    int I = by * TILEDIM_M + ty;  // a thread block deals with M X N tile of C. Block dim = (N cols, M rows)
-    int J = bx * TILEDIM_N + tx;
-    _FTYPE_ Cij = 0;
-
-    int numTiles = ceilf(N / float(TILEDIM_K));
+    // a thread block deals with M X N tile of C
+    int I = by * TILEDIM_M + ty * TILESCALE_M;  
+    int J = bx * TILEDIM_N + tx * TILESCALE_N;
     
-    for (int kk=0; kk< numTiles; kk++){ //loop over tiles in K dimension
-    //printf("numtiles: %i\n", numTiles);
-    //kk * TILEDIM_K + tx is that global column index of A
-    //tx is the column within tile and ty is the row within the tile
-      if (I < N && kk * TILEDIM_K + tx < N){
-          As[ty * TILEDIM_K + tx] = A[I*N + kk*TILEDIM_K + tx]; 
-      }
-      
-      if (J < N && kk * TILEDIM_K + ty < N){
-      //printf("I: %d, J: %d \n", I, J); 
-                  Bs[ty * TILEDIM_N + tx] = B[(kk*TILEDIM_K + ty)*N + J]; 
-              }
-      __syncthreads();
-      int tileSize = min(TILEDIM_K, N - (kk * TILEDIM_K));
-    
-      for (int k=0; k< tileSize; k++){ 
-                  Cij+= As[ty * TILEDIM_K + k] * Bs[k * TILEDIM_N + tx];
-                  }
-      __syncthreads();
+    _FTYPE_ C_sub[TILESCALE_M * TILESCALE_N];
+    //initialize a TS_M x TS_N tile of C
+    for (int i = 0; i < TILESCALE_M * TILESCALE_N; i ++){
+        C_sub[i] = 0;
     }
 
+    int numTiles = ceilf(N / float(TILEDIM_K));
 
-    if (I < N && J < N){
-          C[I*N + J] = Cij; 
+    for (int kk=0; kk< numTiles; kk++){ //loop over tiles in K dimension
+      //printf("numtiles: %i\n", numTiles);
+
+      //**LOADING**
+      //Load A tile into shared memory
+      for (int m = 0; m < TILESCALE_M; m++ ){
+        int A_glob_row = I + m;
+        //int partialAs_shared_loc = (ty * TILESCALE_M + m) * TILEDIM_K;
+        int As_shared_loc_partial = (ty * TILESCALE_M + m) * TILEDIM_K; 
+        for(int k = 0; k < TILESCALE_K; k ++){
+          int A_glob_col = kk * TILEDIM_K + tx * TILESCALE_K + k;
+          int As_shared_loc = As_shared_loc_partial + (tx * TILESCALE_K + k); 
+          
+          if(A_glob_row < N && A_glob_col < N ){
+              As[As_shared_loc] = A[A_glob_row * N + A_glob_col];
+          }  
         }
-  }
+      }
+      // Load B tile into shared memory
+      for (int k = 0; k < TILESCALE_K; k++){
+          int B_glob_row = kk * TILEDIM_K + ty * TILESCALE_K + k;  // row in B (K dimension)
+          int Bs_shared_loc_partial = (ty * TILESCALE_K + k) * TILEDIM_N;
+          for (int n = 0; n < TILESCALE_N; n++){
+            int B_glob_col = J + n;  // col in global B 
+            int Bs_shared_loc = Bs_shared_loc_partial + (tx * TILESCALE_N + n);
+            
+            if(B_glob_row < N && B_glob_col < N){
+                Bs[Bs_shared_loc] = B[B_glob_row * N + B_glob_col];
+            }
+          }
+      }
+      __syncthreads();
+    
+      //**COMPUTATION**
+      for (int k=0; k< TILEDIM_K; k++){ 
+          //load col of length (Tilescale_M) length of As
+          _FTYPE_ As_curr_col[TILESCALE_M];
+          for(int m = 0; m < TILESCALE_M; m++){
+              int shared_row = ty * TILESCALE_M + m;
+              As_curr_col[m] = As[shared_row * TILEDIM_K + k];
+          }
+    
+          //load (Tilescale_N) length row of Bs
+          _FTYPE_ Bs_curr_row[TILESCALE_N];
+          for(int n = 0; n < TILESCALE_N; n++){
+              int shared_col = tx * TILESCALE_N + n;
+              Bs_curr_row[n] = Bs[k * TILEDIM_N + shared_col];
+          }
+          
+          for(int i = 0; i < TILESCALE_M; i ++){
+            for(int j = 0; j < TILESCALE_N; j ++){
+              C_sub[i * TILESCALE_N + j] += As_curr_col[i] * Bs_curr_row[j];
+            }
+          }
+      }
+      __syncthreads(); 
+    }
+
+//Store back into global memory
+    for (int m = 0; m < TILESCALE_M; m ++){
+      int row = I + m;
+      for (int n = 0; n < TILESCALE_N; n ++){
+        int col = J + n;
+        if(row < N && col < N){
+          C[row * N + col] = C_sub[m * TILESCALE_N + n];
+        }
+      }
+    }
+}
+
+
     #endif
 
-/* print current block and thread info and As, Bs
+/* 
+    ****PRINT COMMANDS*****
+    //printf("I: %d, J: %d \n", I, J); 
+    
+    
+    print current block and thread info and As, Bs
     /* for (int m=0; m< TILEDIM_M; m++){
         for (int n=0; n< TILEDIM_N; n++){
             printf("Block (%d,%d) Thread (%d,%d) C[%d,%d] partial sum: %f\n", by, bx, ty, tx, by*TILEDIM_M + m, bx*TILEDIM_N + n, Cij);
         }
-    } 
-    
+    }
+
     ***PRINT TILE***
        if (threadIdx.x == 0 && threadIdx.y == 0 && blockIdx.x == 0 && blockIdx.y == 0) {
         printf("=== Tile kk=%d ===\n", kk);
@@ -107,4 +162,5 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
             printf("\n");
         }
         }
-      }*/
+
+ }*/

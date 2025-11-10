@@ -6,14 +6,14 @@
 #define TILESCALE_M 4 // Enter your own values
 #endif
 #ifndef TILESCALE_N
-#define TILESCALE_N 4 // Enter your own values
+#define TILESCALE_N 2 // Enter your own values
 #endif
 #ifndef TILESCALE_K
 #define TILESCALE_K 1 // Enter your own values
 #endif
 
 #define TILEDIM_M 128// Enter your own values
-#define TILEDIM_N 128 // Enter your own values
+#define TILEDIM_N 64 // Enter your own values
 
 // matrix A loads
 // with warps along the horiziontal axis (K)

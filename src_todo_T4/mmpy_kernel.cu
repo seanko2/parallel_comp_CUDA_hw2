@@ -71,6 +71,9 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
           if(A_glob_row < N && A_glob_col < N ){
               As[As_shared_loc] = A[A_glob_row * N + A_glob_col];
           }  
+          else {
+              As[As_shared_loc] = 0.0;
+          }
         }
       }
       // Load B tile into shared memory
@@ -83,6 +86,9 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
             
             if(B_glob_row < N && B_glob_col < N){
                 Bs[Bs_shared_loc] = B[B_glob_row * N + B_glob_col];
+            }
+            else {
+                Bs[Bs_shared_loc] = 0.0;
             }
           }
       }

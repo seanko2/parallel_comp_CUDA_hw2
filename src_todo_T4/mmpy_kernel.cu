@@ -31,9 +31,6 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B) {
 //You should be changing the kernel here for the non naive implementation.
 __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
     //local shared storage
-    const int SHARED_PADDING_K = 4;
-    const int SHARED_PADDING_N = 0;
-  
     extern __shared__ _FTYPE_ sharedMem[]; // shared_memory is 1d
     _FTYPE_ *As = sharedMem; //As points to start of shared_memory
     _FTYPE_ *Bs = As + (TILEDIM_M * (TILEDIM_K + SHARED_PADDING_K)); // We need space for M X K doubles for A
@@ -55,7 +52,7 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
         C_sub[i] = 0;
     }
 
-    int numTiles = ceilf(N / float(TILEDIM_K + SHARED_PADDING_K));
+    int numTiles = ceilf(N / float(TILEDIM_K));
 
     for (int kk=0; kk< numTiles; kk++){ //loop over tiles in K dimension
       //printf("numtiles: %i\n", numTiles);
@@ -97,26 +94,26 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
       __syncthreads();
     
       //**COMPUTATION**
-      for (int k=0; k< TILEDIM_K; k++){ 
-          //load col of length (Tilescale_M) length of As
-          _FTYPE_ As_curr_col[TILESCALE_M];
-          for(int m = 0; m < TILESCALE_M; m++){
-              int shared_row = ty * TILESCALE_M + m;
-              As_curr_col[m] = As[shared_row * (TILEDIM_K+SHARED_PADDING_K) + k];
-          }
+      for (int k=0; k < TILEDIM_K; k++){ 
+        //load col of length (Tilescale_M) length of As
+        _FTYPE_ As_curr_col[TILESCALE_M];
+        for(int m = 0; m < TILESCALE_M; m++){
+            int shared_row = ty * TILESCALE_M + m;
+            As_curr_col[m] = As[shared_row * (TILEDIM_K+SHARED_PADDING_K) + k];
+        }
     
-          //load (Tilescale_N) length row of Bs
-          _FTYPE_ Bs_curr_row[TILESCALE_N];
-          for(int n = 0; n < TILESCALE_N; n++){
-              int shared_col = tx * TILESCALE_N + n;
-              Bs_curr_row[n] = Bs[k * (TILEDIM_N+SHARED_PADDING_N) + shared_col];
-          }
-          
-          for(int i = 0; i < TILESCALE_M; i ++){
+        //load (Tilescale_N) length row of Bs
+        _FTYPE_ Bs_curr_row[TILESCALE_N];
+        for(int n = 0; n < TILESCALE_N; n++){
+            int shared_col = tx * TILESCALE_N + n;
+            Bs_curr_row[n] = Bs[k * (TILEDIM_N+SHARED_PADDING_N) + shared_col];
+        }
+        
+        for(int i = 0; i < TILESCALE_M; i ++){
             for(int j = 0; j < TILESCALE_N; j ++){
-              C_sub[i * TILESCALE_N + j] += As_curr_col[i] * Bs_curr_row[j];
+            C_sub[i * TILESCALE_N + j] += As_curr_col[i] * Bs_curr_row[j];
             }
-          }
+        }
       }
       __syncthreads(); 
     }

@@ -31,10 +31,12 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B) {
 //You should be changing the kernel here for the non naive implementation.
 __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
     //local shared storage
+    const int SHARED_PADDING_K = 4;
+    const int SHARED_PADDING_N = 0;
   
     extern __shared__ _FTYPE_ sharedMem[]; // shared_memory is 1d
     _FTYPE_ *As = sharedMem; //As points to start of shared_memory
-    _FTYPE_ *Bs = As + (TILEDIM_M * TILEDIM_K); // We need space for M X K doubles for A  
+    _FTYPE_ *Bs = As + (TILEDIM_M * (TILEDIM_K + SHARED_PADDING_K)); // We need space for M X K doubles for A
 
     //Within block
     int ty = threadIdx.y; 
@@ -53,7 +55,7 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
         C_sub[i] = 0;
     }
 
-    int numTiles = ceilf(N / float(TILEDIM_K));
+    int numTiles = ceilf(N / float(TILEDIM_K + SHARED_PADDING_K));
 
     for (int kk=0; kk< numTiles; kk++){ //loop over tiles in K dimension
       //printf("numtiles: %i\n", numTiles);
@@ -63,7 +65,7 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
       for (int m = 0; m < TILESCALE_M; m++ ){
         int A_glob_row = I + m;
         //int partialAs_shared_loc = (ty * TILESCALE_M + m) * TILEDIM_K;
-        int As_shared_loc_partial = (ty * TILESCALE_M + m) * TILEDIM_K; 
+        int As_shared_loc_partial = (ty * TILESCALE_M + m) * (TILEDIM_K+SHARED_PADDING_K); 
         for(int k = 0; k < TILESCALE_K; k ++){
           int A_glob_col = kk * TILEDIM_K + tx * TILESCALE_K + k;
           int As_shared_loc = As_shared_loc_partial + (tx * TILESCALE_K + k); 
@@ -79,7 +81,7 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
       // Load B tile into shared memory
       for (int k = 0; k < TILESCALE_K; k++){
           int B_glob_row = kk * TILEDIM_K + ty * TILESCALE_K + k;  // row in B (K dimension)
-          int Bs_shared_loc_partial = (ty * TILESCALE_K + k) * TILEDIM_N;
+          int Bs_shared_loc_partial = (ty * TILESCALE_K + k) * (TILEDIM_N+SHARED_PADDING_N);
           for (int n = 0; n < TILESCALE_N; n++){
             int B_glob_col = J + n;  // col in global B 
             int Bs_shared_loc = Bs_shared_loc_partial + (tx * TILESCALE_N + n);
@@ -100,14 +102,14 @@ __global__ void matMul(int N, _FTYPE_ *C, _FTYPE_ *A, _FTYPE_ *B){
           _FTYPE_ As_curr_col[TILESCALE_M];
           for(int m = 0; m < TILESCALE_M; m++){
               int shared_row = ty * TILESCALE_M + m;
-              As_curr_col[m] = As[shared_row * TILEDIM_K + k];
+              As_curr_col[m] = As[shared_row * (TILEDIM_K+SHARED_PADDING_K) + k];
           }
     
           //load (Tilescale_N) length row of Bs
           _FTYPE_ Bs_curr_row[TILESCALE_N];
           for(int n = 0; n < TILESCALE_N; n++){
               int shared_col = tx * TILESCALE_N + n;
-              Bs_curr_row[n] = Bs[k * TILEDIM_N + shared_col];
+              Bs_curr_row[n] = Bs[k * (TILEDIM_N+SHARED_PADDING_N) + shared_col];
           }
           
           for(int i = 0; i < TILESCALE_M; i ++){

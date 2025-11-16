@@ -27,5 +27,9 @@
 #define TILESTEP_M 1 // Enter your own values
 
 #define TW 2
+
+#define SHARED_PADDING_K 4
+
+#define SHARED_PADDING_N 0
  
 #endif

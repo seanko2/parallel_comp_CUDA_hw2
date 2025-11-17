@@ -117,6 +117,7 @@ ifdef naive
 	CFLAGS += "-DNAIVE"
 endif
 
+NVCCFLAGS += "-lineinfo"
 BLOCKING = $(DIM_X) $(DIM_Y) $(TILE_M) $(TILE_N) $(TILE_K)
 NVCCFLAGS += $(BLOCKING)
 CFLAGS += $(BLOCKING)
